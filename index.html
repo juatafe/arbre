@@ -411,11 +411,8 @@ let union=o.trees[combined],allIds=new Set(union.people.map(p=>p.id));
 union.people.forEach(p=>{if(!Number.isSafeInteger(p.syncId))p.syncId=p.id});
 for(let p of o.trees[maternal].people)if(!Number.isSafeInteger(p.syncId))p.syncId=allIds.has(p.id)?p.id:0;
 for(let p of o.trees[enguix].people){
+if(Number.isSafeInteger(p.syncId)&&p.syncId>0)continue;
 let id=p.id===39?16:p.id===40?25:p.id===41?23:p.id===57?15:p.id+100;
-if(p.id===40)p.syncId=25;
-if(p.id===57)p.syncId=15;
-else if(!Number.isSafeInteger(p.syncId))p.syncId=0;
-if(!p.syncId)p.syncId=id;
 p.syncId=allIds.has(id)?id:0
 }
 let engTree=o.trees[enguix],engBySync=new Map();
@@ -431,16 +428,7 @@ engTree.people=engTree.people.filter((p,i,a)=>a.findIndex(q=>q.syncId===p.syncId
 engTree.links=engTree.links.filter((l,i,a)=>l[0]!==l[1]&&a.findIndex(q=>syncLinkKey(...q.slice(0,2))===syncLinkKey(...l.slice(0,2)))===i);
 let next=Math.max(0,...o.trees.flatMap(t=>t.people.map(p=>p.syncId||0)))+1;
 for(let t of [o.trees[maternal],o.trees[enguix]])for(let p of t.people)if(!p.syncId)p.syncId=next++;
-let source=o.trees[maternal],target=union,targetBranches=new Map(target.labels.map((label,i)=>[label,i]));
-for(let p of source.people){
-let q=target.people.find(person=>person.syncId===p.syncId);if(!q)continue;
-let label=source.labels[p.c],idx=targetBranches.get(label);
-if(p.c===0||p.c===1)idx=targetBranches.get('Pachés · Juan')??0;
-else if(label==='Descendència')idx=targetBranches.get('Descendència')??2;
-else if(idx===undefined){idx=target.labels.length;target.labels.push(label);target.colors.push(source.colors[p.c]);targetBranches.set(label,idx)}
-q.c=idx
-}
-let maternalBySync=new Map(source.people.map(p=>[p.syncId,p])),targetBySync=new Map(target.people.map(p=>[p.syncId,p]));
+let source=o.trees[maternal],target=union,targetBySync=new Map(target.people.map(p=>[p.syncId,p]));
 for(let p of source.people){
 let q=targetBySync.get(p.syncId);
 if(!q)continue;
@@ -481,19 +469,14 @@ if(!q){
 q={...copy(p),id:nextId++,x:p.x+1700,y:p.y+700};engTree.people.push(q);descendantBySync.set(syncId,q)
 }
 for(let field of ['n','s','b','d','place','note','ref','q'])q[field]=p[field];
-if(syncId!==15){
-let label=source.labels[p.c],branch=engTree.labels.indexOf(label);
-if(branch<0){branch=engTree.labels.length;engTree.labels.push(label);engTree.colors.push(source.colors[p.c])}
-q.c=branch
 }
-}
+let localSync=new Map(engTree.people.map(p=>[p.id,p.syncId]));
+engTree.links=engTree.links.filter(link=>!descendantIds.has(localSync.get(link[0]))||!descendantIds.has(localSync.get(link[1])));
 for(let link of source.links){
 let a=source.people.find(p=>p.id===link[0])?.syncId,b=source.people.find(p=>p.id===link[1])?.syncId;
 if(!descendantIds.has(a)||!descendantIds.has(b))continue;
 let localA=descendantBySync.get(a)?.id,localB=descendantBySync.get(b)?.id;if(!localA||!localB)continue;
-let key=syncLinkKey(localA,localB),index=engTree.links.findIndex(candidate=>syncLinkKey(...candidate.slice(0,2))===key);
-if(index>=0)engTree.links[index]=[localA,localB,link[2]];
-else engTree.links.push([localA,localB,link[2]])
+engTree.links.push([localA,localB,link[2]])
 }
 for(let syncId of descendantIds){
 let canonical=source.people.find(p=>p.syncId===syncId),keep=descendantBySync.get(syncId);
@@ -518,6 +501,34 @@ if(idx>=0)return idx;
 if(target.labels.length<128){target.labels.push(label);target.colors.push(source.colors[c]);return target.labels.length-1}
 return -1}
 function syncLinkKey(a,b){return Math.min(a,b)+'-'+Math.max(a,b)}
+function applyLocalBranches(o){
+let {enguix}=linkedTreeIndexes(o),t=o.trees[enguix];if(!t)return;
+let roots=t.people.filter(p=>p.syncId===154||p.syncId===155),children=new Map(),partners=new Map(),byId=new Map(t.people.map(p=>[p.id,p]));
+for(let [a,b,k] of t.links){
+if(k==='child'){if(!children.has(a))children.set(a,[]);children.get(a).push(b)}
+if(k==='pair'){if(!partners.has(a))partners.set(a,[]);if(!partners.has(b))partners.set(b,[]);partners.get(a).push(b);partners.get(b).push(a)}
+}
+let descendants=new Set(roots.map(p=>p.id));
+for(let id of descendants)for(let child of children.get(id)||[])descendants.add(child);
+function branch(label,fallback){
+let index=t.labels.indexOf(label);
+if(index<0&&t.labels.length<128){index=t.labels.length;t.labels.push(label);t.colors.push(fallback)}
+return index}
+let casats=branch('Casats','#d6c400');if(casats>=0)t.colors[casats]='#d6c400';
+let fallbackColors=['#356f95','#b64c43','#247356','#526771','#95631e','#614979','#92562d','#587338','#934771','#267b88','#4d5a9a'];
+for(let p of t.people){
+let suffix=p.s.trim().split(/\s+/).slice(0,2),label=descendants.has(p.id)&&suffix.length?suffix.join('-'):'';
+if(descendants.has(p.id)&&p.syncId!==154&&p.syncId!==155&&label){
+let existing=t.labels.indexOf(label),index=branch(label,fallbackColors[(existing>=0?existing:t.labels.length)%fallbackColors.length]);
+if(index>=0)p.c=index
+}
+else if(descendants.has(p.id)&&[154,155].includes(p.syncId)){
+let index=branch('Talens-Enguix',fallbackColors[0]);if(index>=0)p.c=index
+}
+else if([...partners.get(p.id)||[]].some(id=>descendants.has(id))&&casats>=0)p.c=casats
+}
+for(let p of t.people)if(p.c>=t.labels.length)p.c=0;
+}
 function syncTreesFrom(changed,removed=null){
 let {combined,maternal,enguix}=linkedTreeIndexes(book);if(combined<0||maternal<0||enguix<0)return;
 let source=book.trees[book.active],changedIds=new Set([...changed].filter(Number.isSafeInteger));
@@ -541,7 +552,6 @@ if(!connected)continue;
 q={...copy(p),id:Math.max(0,...target.people.map(person=>person.id))+1};target.people.push(q)
 }
 for(let k of ['n','s','b','d','place','note','ref','q'])q[k]=p[k];
-let branch=targetBranch(source,target,p.c);if(branch>=0)q.c=branch
 }
 let sourceById=new Map(source.people.map(p=>[p.id,p.syncId])),targetById=new Map(target.people.map(p=>[p.id,p.syncId]));
 let sourceRelations=new Map();
@@ -560,14 +570,15 @@ let key=syncLinkKey(a,b),index=target.links.findIndex(l=>syncLinkKey(...l.slice(
 if(index>=0)target.links.splice(index,1);
 target.links.push([a,b,relation[2]])
 }
-}}
+}
+applyLocalBranches(book)}
 function updateTreeTitles(o){
 if(o.trees[0]?.uid===seed.trees[0]?.uid&&o.trees[0].title==='Arbre matern')o.trees[0].title='Pachés-Juan';
 let joinedTree=o.trees.find(t=>t.scheme==='iaios');
 if(joinedTree?.title==='Concha i José')joinedTree.title='Talens Pachés';
 return o}
 let book;try{book=validateBook(JSON.parse(localStorage.getItem(key)))}catch{book=validateBook(copy(seed))}
-updateTreeTitles(book);ensureLinkedTrees(book);
+updateTreeTitles(book);ensureLinkedTrees(book);applyLocalBranches(book);
 let slots=[];
 function initSlots(){
 slots=book.trees.map(t=>({back:[],forward:[],original:copy(t),view:null}));
@@ -621,7 +632,7 @@ if(!data||data.ok===undefined)throw Error('Resposta no vàlida del connector');
 return data}
 function applyCloudBook(data){
 let stored=updateTreeTitles(validateBook(copy(data.book))),storedFingerprint=JSON.stringify(stored);
-let next=ensureLinkedTrees(copy(stored));
+let next=ensureLinkedTrees(copy(stored));applyLocalBranches(next);
 try{if(cloudFingerprint()!==JSON.stringify(next))localStorage.setItem(key+':abans-del-full',JSON.stringify(book))}catch{}
 book=next;cloudRevision=Number(data.revision)||0;cloudSavedFingerprint=storedFingerprint===cloudFingerprint()?cloudFingerprint():storedFingerprint;cloudReady=true;cloudPending=false;
 direct=false;initSlots();refresh();fit();setSaveStatus('Guardat al full compartit')}
@@ -1050,7 +1061,7 @@ $('help').onclick=()=>msg('Guia per a emplenar l’arbre',
 '<h3>2. Vincula-la correctament</h3><p>En crear una persona, tria el parentiu respecte a un familiar ja existent. Les opcions disponibles són <b>Fill o filla</b>, <b>Pare o mare</b>, <b>Casat o casada</b>, <b>Germà o germana</b> i <b>Vincle per concretar</b>.</p><p>Per incorporar un cònjuge, tria <b>Casat o casada amb</b> en la seua fitxa. Es proposarà la branca <b>Casats</b> si existix, o una branca nova amb eixe nom.</p>'+
 '<p>Per crear una fitxa ja vinculada, obri primer el cercle d’un familiar i, en <b>Familiars vinculats</b>, prem <b>Afegir un familiar nou</b>. Així podràs triar el parentiu i la persona de referència.</p>'+
 '<h3>3. Afig els fills de la parella</h3><p>Crea el fill i selecciona la relació <b>Fill o filla de</b>. Si el familiar de referència ja té cònjuge, apareix <b>Altre progenitor</b>. Selecciona’l per a fer que la descendència isca de l’enllaç de la parella, no només d’una persona.</p>'+
-'<h3>4. Mantín les branques</h3><p>La <b>Branca</b> determina el color de la persona i del traç que la connecta amb els seus ascendents. Un fill pot continuar la branca del pare, de la mare o iniciar-ne una altra. En editar una persona pots aplicar la branca també a la descendència.</p>'+
+'<h3>4. Mantín les branques</h3><p>La <b>Branca</b> determina el color de la persona i del traç que la connecta amb els seus ascendents. Els colors són particulars de cada arbre. En Talens·Enguix, els descendents reben una branca segons els cognoms, com <b>Talens-Enguix</b>, <b>Talens-Chofre</b> o <b>Talens-Escrihuela</b>; els cònjuges incorporats usen <b>Casats</b>. En editar una persona pots aplicar la branca també a la descendència.</p>'+
 '<h3>5. Revisa les fitxes</h3><p>Prem qualsevol cercle per a veure o editar la fitxa. A <b>Familiars vinculats</b> pots comprovar els parentius, afegir un vincle existent, desvincular o crear un nou familiar. El signe <b>?</b> marca les dades pendents de revisió i el cercle amb anelles identifica un casament.</p>'+
 '<h3>Navegació i còpies</h3><p>Les pestanyes <b>Pachés-Juan</b>, <b>Talens · Enguix</b> i <b>Talens Pachés</b> comparteixen les persones coincidents. <b>Pachés-Juan</b> és la font prioritària per a les dades i els parentius que coincideixen. Si canvies una fitxa o un vincle, el canvi es propaga a les altres pestanyes; cada una conserva la seua pròpia posició gràfica.</p><p>Arrossega el fons per moure la vista, usa la roda o dos dits per apropar-la i prem <b>/</b> per buscar. <b>Els iaios</b> centra la parella principal i <b>Línia directa</b> limita la vista als seus avantpassats i descendents. En <b>Colors</b> pots canviar noms i colors. En <b>Fitxer</b> pots descarregar una còpia JSON o l’HTML complet.</p>'+
 '<p>Quan Google Sheets estiga connectat, els canvis es guardaran al full compartit i es sincronitzaran amb la resta de persones. Si falla la connexió, la còpia local es conserva per poder descarregar-la.</p>',
