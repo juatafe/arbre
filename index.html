@@ -398,13 +398,96 @@ if(!o||!Array.isArray(o.trees)||!o.trees.length||o.trees.length>100)throw Error(
 for(const t of o.trees){validate(t);if(checkLinks(t.links))throw Error()}
 if(!Number.isInteger(o.active)||!o.trees[o.active])o.active=0;
 return o}
+function linkedTreeIndexes(o){
+return {
+combined:o.trees.findIndex(t=>t.scheme==='iaios'),
+maternal:o.trees.findIndex(t=>t.scheme!=='iaios'&&t.scheme!=='enguix'&&t.people.some(p=>p.id===3)),
+enguix:o.trees.findIndex(t=>t.scheme==='enguix')
+}}
+function ensureLinkedTrees(o){
+let {combined,maternal,enguix}=linkedTreeIndexes(o);
+if(combined<0||maternal<0||enguix<0)return o;
+let union=o.trees[combined],allIds=new Set(union.people.map(p=>p.id));
+union.people.forEach(p=>{if(!Number.isSafeInteger(p.syncId))p.syncId=p.id});
+for(let p of o.trees[maternal].people)if(!Number.isSafeInteger(p.syncId))p.syncId=allIds.has(p.id)?p.id:0;
+for(let p of o.trees[enguix].people)if(!Number.isSafeInteger(p.syncId)){
+let id=p.id===39?16:p.id===41?23:p.id+100;
+p.syncId=allIds.has(id)?id:0
+}
+let next=Math.max(0,...o.trees.flatMap(t=>t.people.map(p=>p.syncId||0)))+1;
+for(let t of [o.trees[maternal],o.trees[enguix]])for(let p of t.people)if(!p.syncId)p.syncId=next++;
+let source=o.trees[maternal],target=union,targetBranches=new Map(target.labels.map((label,i)=>[label,i]));
+for(let p of source.people){
+let q=target.people.find(person=>person.syncId===p.syncId);if(!q)continue;
+let label=source.labels[p.c],idx=targetBranches.get(label);
+if(p.c===0||p.c===1)idx=targetBranches.get('Pachés · Juan')??0;
+else if(label==='Descendència')idx=targetBranches.get('Descendència')??2;
+else if(idx===undefined){idx=target.labels.length;target.labels.push(label);target.colors.push(source.colors[p.c]);targetBranches.set(label,idx)}
+q.c=idx
+}
+return o}
+function targetBranch(source,target,c){
+let label=source.labels[c],idx=target.labels.indexOf(label);
+let indexes=linkedTreeIndexes(book);
+if(source===book.trees[indexes.maternal]&&target.scheme==='iaios'){
+if(c===0||c===1)return target.labels.indexOf('Pachés · Juan');
+if(label==='Descendència')return target.labels.indexOf('Descendència')
+}
+if(source.scheme!=='iaios'&&target.scheme==='iaios'&&label==='Talens Enguix')return target.labels.indexOf('Talens · Enguix');
+if(idx>=0)return idx;
+if(target.labels.length<128){target.labels.push(label);target.colors.push(source.colors[c]);return target.labels.length-1}
+return -1}
+function syncLinkKey(a,b){return Math.min(a,b)+'-'+Math.max(a,b)}
+function syncTreesFrom(changed,removed=null){
+let {combined,maternal,enguix}=linkedTreeIndexes(book);if(combined<0||maternal<0||enguix<0)return;
+let source=book.trees[book.active],changedIds=new Set([...changed].filter(Number.isSafeInteger));
+for(let ti of [combined,maternal,enguix]){
+let target=book.trees[ti];if(ti===book.active)continue;
+if(removed!==null){
+let removedLocal=new Set(target.people.filter(p=>p.syncId===removed).map(p=>p.id));
+target.links=target.links.filter(l=>!removedLocal.has(l[0])&&!removedLocal.has(l[1]));
+target.people=target.people.filter(p=>p.syncId!==removed)
+}
+for(let p of source.people){
+if(!changedIds.has(p.syncId))continue;
+let q=target.people.find(person=>person.syncId===p.syncId);
+if(!q){
+let connected=ti===combined||source.links.some(l=>{
+if(!l.slice(0,2).includes(p.id))return false;
+let other=source.people.find(person=>person.id===(l[0]===p.id?l[1]:l[0]));
+return other&&target.people.some(person=>person.syncId===other.syncId)
+});
+if(!connected)continue;
+q={...copy(p),id:Math.max(0,...target.people.map(person=>person.id))+1};target.people.push(q)
+}
+for(let k of ['n','s','b','d','place','note','ref','q'])q[k]=p[k];
+let branch=targetBranch(source,target,p.c);if(branch>=0)q.c=branch
+}
+let sourceById=new Map(source.people.map(p=>[p.id,p.syncId])),targetById=new Map(target.people.map(p=>[p.id,p.syncId]));
+let sourceRelations=new Map();
+for(let l of source.links){
+let a=sourceById.get(l[0]),b=sourceById.get(l[1]);
+if(a&&b&&(changedIds.has(a)||changedIds.has(b)))sourceRelations.set(syncLinkKey(a,b),[a,b,l[2]])
+}
+let targetBySync=new Map(target.people.map(p=>[p.syncId,p.id]));
+target.links=target.links.filter(l=>{
+let a=targetById.get(l[0]),b=targetById.get(l[1]);
+return !a||!b||(!changedIds.has(a)&&!changedIds.has(b))||sourceRelations.has(syncLinkKey(a,b))
+});
+for(let relation of sourceRelations.values()){
+let a=targetBySync.get(relation[0]),b=targetBySync.get(relation[1]);if(!a||!b)continue;
+let key=syncLinkKey(a,b),index=target.links.findIndex(l=>syncLinkKey(...l.slice(0,2))===key);
+if(index>=0)target.links.splice(index,1);
+target.links.push([a,b,relation[2]])
+}
+}}
 function updateTreeTitles(o){
 if(o.trees[0]?.uid===seed.trees[0]?.uid&&o.trees[0].title==='Arbre matern')o.trees[0].title='Pachés-Juan';
 let joinedTree=o.trees.find(t=>t.scheme==='iaios');
 if(joinedTree?.title==='Concha i José')joinedTree.title='Talens Pachés';
 return o}
 let book;try{book=validateBook(JSON.parse(localStorage.getItem(key)))}catch{book=validateBook(copy(seed))}
-updateTreeTitles(book);
+updateTreeTitles(book);ensureLinkedTrees(book);
 let slots=[];
 function initSlots(){
 slots=book.trees.map(t=>({back:[],forward:[],original:copy(t),view:null}));
@@ -457,9 +540,10 @@ let data=await response.json();
 if(!data||data.ok===undefined)throw Error('Resposta no vàlida del connector');
 return data}
 function applyCloudBook(data){
-let next=updateTreeTitles(validateBook(copy(data.book)));
+let stored=updateTreeTitles(validateBook(copy(data.book))),storedFingerprint=JSON.stringify(stored);
+let next=ensureLinkedTrees(copy(stored));
 try{if(cloudFingerprint()!==JSON.stringify(next))localStorage.setItem(key+':abans-del-full',JSON.stringify(book))}catch{}
-book=next;cloudRevision=Number(data.revision)||0;cloudSavedFingerprint=cloudFingerprint();cloudReady=true;cloudPending=false;
+book=next;cloudRevision=Number(data.revision)||0;cloudSavedFingerprint=storedFingerprint===cloudFingerprint()?cloudFingerprint():storedFingerprint;cloudReady=true;cloudPending=false;
 direct=false;initSlots();refresh();fit();setSaveStatus('Guardat al full compartit')}
 async function showCloudConflict(data){
 if(cloudConflictShown)return;
@@ -888,7 +972,7 @@ $('help').onclick=()=>msg('Guia per a emplenar l’arbre',
 '<h3>3. Afig els fills de la parella</h3><p>Crea el fill i selecciona la relació <b>Fill o filla de</b>. Si el familiar de referència ja té cònjuge, apareix <b>Altre progenitor</b>. Selecciona’l per a fer que la descendència isca de l’enllaç de la parella, no només d’una persona.</p>'+
 '<h3>4. Mantín les branques</h3><p>La <b>Branca</b> determina el color de la persona i del traç que la connecta amb els seus ascendents. Un fill pot continuar la branca del pare, de la mare o iniciar-ne una altra. En editar una persona pots aplicar la branca també a la descendència.</p>'+
 '<h3>5. Revisa les fitxes</h3><p>Prem qualsevol cercle per a veure o editar la fitxa. A <b>Familiars vinculats</b> pots comprovar els parentius, afegir un vincle existent, desvincular o crear un nou familiar. El signe <b>?</b> marca les dades pendents de revisió i el cercle amb anelles identifica un casament.</p>'+
-'<h3>Navegació i còpies</h3><p>Arrossega el fons per moure la vista, usa la roda o dos dits per apropar-la i prem <b>/</b> per buscar. <b>Els iaios</b> centra la parella principal i <b>Línia directa</b> limita la vista als seus avantpassats i descendents. En <b>Colors</b> pots canviar noms i colors. En <b>Fitxer</b> pots descarregar una còpia JSON o l’HTML complet.</p>'+
+'<h3>Navegació i còpies</h3><p>Les pestanyes <b>Pachés-Juan</b>, <b>Talens · Enguix</b> i <b>Talens Pachés</b> comparteixen les persones coincidents. Si canvies una fitxa o un vincle en una d’elles, el canvi es propaga a les altres; cada pestanya conserva la seua pròpia posició gràfica.</p><p>Arrossega el fons per moure la vista, usa la roda o dos dits per apropar-la i prem <b>/</b> per buscar. <b>Els iaios</b> centra la parella principal i <b>Línia directa</b> limita la vista als seus avantpassats i descendents. En <b>Colors</b> pots canviar noms i colors. En <b>Fitxer</b> pots descarregar una còpia JSON o l’HTML complet.</p>'+
 '<p>Quan Google Sheets estiga connectat, els canvis es guardaran al full compartit i es sincronitzaran amb la resta de persones. Si falla la connexió, la còpia local es conserva per poder descarregar-la.</p>',
 'Entés','');
 
@@ -969,20 +1053,24 @@ let arr=edit.links.concat(edit.isNew?newEdges('new'):[]);
 if($('connectForm')&&!$('connectForm').hidden)arr.push(...newEdges('ex'));
 let error=checkLinks(arr);if(error){toast(error);return false}
 const old=get(p.id),changedName=!old||['n','s','b','d'].some(k=>old[k]!==p[k]);
+if(old)p.syncId=old.syncId;
+else p.syncId=Math.max(0,...book.trees.flatMap(t=>t.people.map(person=>person.syncId||0)))+1;
 const members=targets(edit.id,arr,$('scope')?.value);
 if(p.c===-1&&!$('sectionName').value.trim()){toast('Posa un nom a la branca.');return false}
 record();
 if(p.c===-1){p.c=tree.colors.length;tree.labels.push($('sectionName').value.trim());tree.colors.push($('sectionHue').value)}
 for(let q of tree.people)if(members.has(q.id))q.c=p.c;
 if(edit.isNew){Object.assign(p,position($('newref')?.value,$('newkind')?.value));tree.people.push(p)}else Object.assign(get(p.id),p);
-tree.links=arr;let added=edit.isNew;if(direct&&!familySet().has(p.id))direct=false;closePanel();refresh();if(added||tree.auto&&changedName)fit();if(added){toast('Familiar afegit. Arrossega el cercle per a col·locar-lo.')}else toast('Fitxa actualitzada');return true}
+tree.links=arr;let changed=[p,...[...members].map(id=>get(id)).filter(Boolean)].map(person=>person.syncId);
+syncTreesFrom(changed);
+let added=edit.isNew;if(direct&&!familySet().has(p.id))direct=false;closePanel();refresh();if(added||tree.auto&&changedName)fit();if(added){toast('Familiar afegit. Arrossega el cercle per a col·locar-lo.')}else toast('Fitxa actualitzada');return true}
 $('panel').onsubmit=e=>{e.preventDefault();savePerson()};
 async function canClose(){return !dirty||await msg('Descartem els canvis?','<p>La fitxa té canvis sense guardar.</p>','Descarta','Continua editant')}
 function closePanel(){if(edit?.oldView){[tx,ty,scale]=edit.oldView;transform()}document.querySelector('header').inert=false;edit=null;dirty=false;sel=null;$('panel').hidden=true;$('fields').innerHTML='';draw()}
 $('close').onclick=$('cancel').onclick=async()=>{if(await canClose())closePanel()};
 $('remove').onclick=async()=>{
 let id=edit.id;if(!await msg('Elimina la fitxa','<p>Vols llevar de l’arbre <b>'+esc(full(get(id)))+'</b> i els seus vincles? La resta de familiars es conservaran.</p>','Elimina'))return;
-record();tree.people=tree.people.filter(p=>p.id!==id);tree.links=tree.links.filter(l=>l[0]!==id&&l[1]!==id);if(!tree.people.length){tree.art=false;delete tree.scheme;}closePanel();refresh();fit()};
+let shared=get(id).syncId;record();tree.people=tree.people.filter(p=>p.id!==id);tree.links=tree.links.filter(l=>l[0]!==id&&l[1]!==id);syncTreesFrom([],shared);if(!tree.people.length){tree.art=false;delete tree.scheme;}closePanel();refresh();fit()};
 $('add').onclick=()=>openEdit();
 const more=['#267b88','#934771','#92562d','#4d5a9a','#587338','#a04053','#926a12','#335872'];
 function targets(id,links,mode){

@@ -26,6 +26,8 @@ El projecte desplegat actual usa la versió 1 i es publica a la URL configurada 
 
 En obrir l'aplicació, si el full no té dades, la versió inclosa en `index.html` s'hi copiarà automàticament. Les següents modificacions es sincronitzaran amb totes les persones que tinguen la mateixa URL.
 
+Les pestanyes `Pachés-Juan`, `Talens · Enguix` i `Talens Pachés` estan relacionades amb identitats compartides. Un canvi en una fitxa existent o en els seus vincles es propaga a les altres pestanyes on aparega la mateixa persona. Les posicions gràfiques de cada arbre es mantenen independents.
+
 Si canvies `Code.gs` més endavant, fes un nou desplegament o actualitza'n la versió. L'URL `/dev` no és adequada per als usuaris de la web.
 
 ## Emmagatzematge
