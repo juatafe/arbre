@@ -529,6 +529,36 @@ else if([...partners.get(p.id)||[]].some(id=>descendants.has(id))&&casats>=0)p.c
 }
 for(let p of t.people)if(p.c>=t.labels.length)p.c=0;
 }
+function layoutLinkedDescendants(o){
+let {maternal,enguix}=linkedTreeIndexes(o),source=o.trees[maternal],t=o.trees[enguix];
+if(!source||!t||t.linkedLayoutVersion===1)return;
+let children=new Map(),partners=new Map(),idsBySourceId=new Map(source.people.map(p=>[p.id,p.syncId]));
+for(let [a,b,k] of source.links){
+let pa=idsBySourceId.get(a),pb=idsBySourceId.get(b);
+if(k==='child'){if(!children.has(pa))children.set(pa,[]);children.get(pa).push(pb)}
+if(k==='pair'){if(!partners.has(pa))partners.set(pa,[]);if(!partners.has(pb))partners.set(pb,[]);partners.get(pa).push(pb);partners.get(pb).push(pa)}
+}
+let generations=[[15,16]],seen=new Set(generations[0]);
+for(let depth=0;depth<generations.length;depth++){
+let next=[];
+for(let id of generations[depth])for(let child of children.get(id)||[])if(!seen.has(child)){seen.add(child);next.push(child)}
+if(next.length)generations.push(next)
+}
+let localBySync=new Map(t.people.map(p=>[p.syncId,p])),center=3650,gap=250;
+for(let depth=0;depth<generations.length;depth++){
+let row=[];
+for(let id of generations[depth].sort((a,b)=>(source.people.find(p=>p.syncId===a)?.x||0)-(source.people.find(p=>p.syncId===b)?.x||0))){
+if(!localBySync.has(id))continue;row.push(id);
+for(let partner of partners.get(id)||[])if(!row.includes(partner)&&localBySync.has(partner)&&!(depth===0&&generations[0].includes(partner)))row.push(partner)
+}
+row.forEach((syncId,index)=>{
+let p=localBySync.get(syncId);
+p.x=Math.round(center-(row.length-1)*gap/2+index*gap);
+p.y=Math.round(830-depth*300)
+});
+}
+t.linkedLayoutVersion=1
+}
 function syncTreesFrom(changed,removed=null){
 let {combined,maternal,enguix}=linkedTreeIndexes(book);if(combined<0||maternal<0||enguix<0)return;
 let source=book.trees[book.active],changedIds=new Set([...changed].filter(Number.isSafeInteger));
@@ -578,7 +608,7 @@ let joinedTree=o.trees.find(t=>t.scheme==='iaios');
 if(joinedTree?.title==='Concha i José')joinedTree.title='Talens Pachés';
 return o}
 let book;try{book=validateBook(JSON.parse(localStorage.getItem(key)))}catch{book=validateBook(copy(seed))}
-updateTreeTitles(book);ensureLinkedTrees(book);applyLocalBranches(book);
+updateTreeTitles(book);ensureLinkedTrees(book);applyLocalBranches(book);layoutLinkedDescendants(book);
 let slots=[];
 function initSlots(){
 slots=book.trees.map(t=>({back:[],forward:[],original:copy(t),view:null}));
@@ -632,7 +662,7 @@ if(!data||data.ok===undefined)throw Error('Resposta no vàlida del connector');
 return data}
 function applyCloudBook(data){
 let stored=updateTreeTitles(validateBook(copy(data.book))),storedFingerprint=JSON.stringify(stored);
-let next=ensureLinkedTrees(copy(stored));applyLocalBranches(next);
+let next=ensureLinkedTrees(copy(stored));applyLocalBranches(next);layoutLinkedDescendants(next);
 try{if(cloudFingerprint()!==JSON.stringify(next))localStorage.setItem(key+':abans-del-full',JSON.stringify(book))}catch{}
 book=next;cloudRevision=Number(data.revision)||0;cloudSavedFingerprint=storedFingerprint===cloudFingerprint()?cloudFingerprint():storedFingerprint;cloudReady=true;cloudPending=false;
 direct=false;initSlots();refresh();fit();setSaveStatus('Guardat al full compartit')}
