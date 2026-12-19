@@ -485,7 +485,7 @@ cloudPending=true;setSaveStatus('No sincronitzat: '+(error.message||'error de co
 toast('No s’han pogut pujar els canvis. La còpia local es conserva; prova «Sincronitza ara».')
 }finally{
 cloudSaving=false;
-if(cloudPending&&cloudReady&&!cloudConflictShown&&cloudFingerprint()===cloudSavedFingerprint)setSaveStatus('Guardat al full compartit');
+if(cloudReady&&!cloudConflictShown&&cloudFingerprint()===cloudSavedFingerprint)setSaveStatus('Guardat al full compartit');
 else if(cloudPending&&cloudReady&&!cloudConflictShown&&$('saved').className!=='warn')clearTimeout(cloudSaveTimer),cloudSaveTimer=setTimeout(saveToCloud,3000)
 }}
 async function pollCloud(showErrors=false){

@@ -1,4 +1,3 @@
 window.ARRELS_CONFIG = {
-  // Pega ací l'URL que acaba en /exec del Web App d'Apps Script.
-  backendUrl: ''
+  backendUrl: 'https://script.google.com/macros/s/AKfycbxZSddgqueIMvm2FbnwbcdEb-v4MDRe75sr5hW2lEnkXkGvH_PNvpsQGaj40SQbaIW4fA/exec'
 };

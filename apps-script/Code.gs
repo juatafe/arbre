@@ -1,4 +1,5 @@
 const DATA_SHEET = 'Arrels_dades';
+const SPREADSHEET_ID = '1UCQ08L0r1oG_ASmZlAk-qWMDdrSYFDKPTid2EWRgi3I';
 const CHUNK_SIZE = 35000;
 const MAX_BOOK_SIZE = 4 * 1024 * 1024;
 
@@ -86,7 +87,7 @@ function read_() {
 }
 
 function sheet_() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
   let sheet = spreadsheet.getSheetByName(DATA_SHEET);
   if (!sheet) {
     sheet = spreadsheet.insertSheet(DATA_SHEET);
