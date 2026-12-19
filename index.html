@@ -461,6 +461,40 @@ let key=syncLinkKey(localA,localB),index=destination.links.findIndex(candidate=>
 if(index>=0)destination.links[index]=[localA,localB,link[2]];
 else destination.links.push([localA,localB,link[2]])
 }}
+let casats=engTree.labels.indexOf('Casats');
+if(casats<0){casats=engTree.labels.length;engTree.labels.push('Casats');engTree.colors.push(source.colors[source.labels.indexOf('Casats')]||'#d6c400')}
+else engTree.colors[casats]='#d6c400';
+let concha=engTree.people.find(p=>p.syncId===15);if(concha)concha.c=casats;
+let children=new Map(),partners=new Map();
+for(let link of source.links){
+if(link[2]==='child'){if(!children.has(link[0]))children.set(link[0],[]);children.get(link[0]).push(link[1])}
+if(link[2]==='pair'){if(!partners.has(link[0]))partners.set(link[0],[]);if(!partners.has(link[1]))partners.set(link[1],[]);partners.get(link[0]).push(link[1]);partners.get(link[1]).push(link[0])}
+}
+let descendantIds=new Set([15,16]);
+for(let id of descendantIds)for(let child of children.get(id)||[])descendantIds.add(child);
+for(let id of descendantIds)for(let partner of partners.get(id)||[])descendantIds.add(partner);
+let descendantBySync=new Map(engTree.people.map(p=>[p.syncId,p]));
+let nextId=Math.max(0,...engTree.people.map(p=>p.id))+1;
+for(let syncId of descendantIds){
+let p=source.people.find(person=>person.syncId===syncId),q=descendantBySync.get(syncId);if(!p)continue;
+if(!q){
+q={...copy(p),id:nextId++,x:p.x+1700,y:p.y+700};engTree.people.push(q);descendantBySync.set(syncId,q)
+}
+for(let field of ['n','s','b','d','place','note','ref','q'])q[field]=p[field];
+if(syncId!==15){
+let label=source.labels[p.c],branch=engTree.labels.indexOf(label);
+if(branch<0){branch=engTree.labels.length;engTree.labels.push(label);engTree.colors.push(source.colors[p.c])}
+q.c=branch
+}
+}
+for(let link of source.links){
+let a=source.people.find(p=>p.id===link[0])?.syncId,b=source.people.find(p=>p.id===link[1])?.syncId;
+if(!descendantIds.has(a)||!descendantIds.has(b))continue;
+let localA=descendantBySync.get(a)?.id,localB=descendantBySync.get(b)?.id;if(!localA||!localB)continue;
+let key=syncLinkKey(localA,localB),index=engTree.links.findIndex(candidate=>syncLinkKey(...candidate.slice(0,2))===key);
+if(index>=0)engTree.links[index]=[localA,localB,link[2]];
+else engTree.links.push([localA,localB,link[2]])
+}
 return o}
 function targetBranch(source,target,c){
 let label=source.labels[c],idx=target.labels.indexOf(label);
