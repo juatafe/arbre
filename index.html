@@ -410,10 +410,25 @@ if(combined<0||maternal<0||enguix<0)return o;
 let union=o.trees[combined],allIds=new Set(union.people.map(p=>p.id));
 union.people.forEach(p=>{if(!Number.isSafeInteger(p.syncId))p.syncId=p.id});
 for(let p of o.trees[maternal].people)if(!Number.isSafeInteger(p.syncId))p.syncId=allIds.has(p.id)?p.id:0;
-for(let p of o.trees[enguix].people)if(!Number.isSafeInteger(p.syncId)){
-let id=p.id===39?16:p.id===41?23:p.id+100;
+for(let p of o.trees[enguix].people){
+let id=p.id===39?16:p.id===40?25:p.id===41?23:p.id===57?15:p.id+100;
+if(p.id===40)p.syncId=25;
+if(p.id===57)p.syncId=15;
+else if(!Number.isSafeInteger(p.syncId))p.syncId=0;
+if(!p.syncId)p.syncId=id;
 p.syncId=allIds.has(id)?id:0
 }
+let engTree=o.trees[enguix],engBySync=new Map();
+for(let p of engTree.people){
+if(engBySync.has(p.syncId)){
+let duplicate=engBySync.get(p.syncId),replacement=p.syncId;
+engTree.links=engTree.links.map(l=>l.map((v,i)=>i<2&&v===p.id?duplicate.id:v));
+continue
+}
+engBySync.set(p.syncId,p)
+}
+engTree.people=engTree.people.filter((p,i,a)=>a.findIndex(q=>q.syncId===p.syncId)===i);
+engTree.links=engTree.links.filter((l,i,a)=>l[0]!==l[1]&&a.findIndex(q=>syncLinkKey(...q.slice(0,2))===syncLinkKey(...l.slice(0,2)))===i);
 let next=Math.max(0,...o.trees.flatMap(t=>t.people.map(p=>p.syncId||0)))+1;
 for(let t of [o.trees[maternal],o.trees[enguix]])for(let p of t.people)if(!p.syncId)p.syncId=next++;
 let source=o.trees[maternal],target=union,targetBranches=new Map(target.labels.map((label,i)=>[label,i]));
@@ -425,6 +440,27 @@ else if(label==='Descendència')idx=targetBranches.get('Descendència')??2;
 else if(idx===undefined){idx=target.labels.length;target.labels.push(label);target.colors.push(source.colors[p.c]);targetBranches.set(label,idx)}
 q.c=idx
 }
+let maternalBySync=new Map(source.people.map(p=>[p.syncId,p])),targetBySync=new Map(target.people.map(p=>[p.syncId,p]));
+for(let p of source.people){
+let q=targetBySync.get(p.syncId);
+if(!q)continue;
+for(let field of ['n','s','b','d','place','note','ref','q'])q[field]=p[field]
+}
+let engPeopleBySync=new Map(engTree.people.map(p=>[p.syncId,p]));
+for(let p of source.people)if(engPeopleBySync.has(p.syncId)){
+let q=engPeopleBySync.get(p.syncId);
+for(let field of ['n','s','b','d','place','note','ref','q'])q[field]=p[field]
+}
+for(let destination of [target,engTree]){
+let bySync=new Map(destination.people.map(p=>[p.syncId,p.id]));
+for(let link of source.links){
+let a=source.people.find(p=>p.id===link[0])?.syncId,b=source.people.find(p=>p.id===link[1])?.syncId;
+let localA=bySync.get(a),localB=bySync.get(b);
+if(!localA||!localB)continue;
+let key=syncLinkKey(localA,localB),index=destination.links.findIndex(candidate=>syncLinkKey(...candidate.slice(0,2))===key);
+if(index>=0)destination.links[index]=[localA,localB,link[2]];
+else destination.links.push([localA,localB,link[2]])
+}}
 return o}
 function targetBranch(source,target,c){
 let label=source.labels[c],idx=target.labels.indexOf(label);
@@ -972,7 +1008,7 @@ $('help').onclick=()=>msg('Guia per a emplenar l’arbre',
 '<h3>3. Afig els fills de la parella</h3><p>Crea el fill i selecciona la relació <b>Fill o filla de</b>. Si el familiar de referència ja té cònjuge, apareix <b>Altre progenitor</b>. Selecciona’l per a fer que la descendència isca de l’enllaç de la parella, no només d’una persona.</p>'+
 '<h3>4. Mantín les branques</h3><p>La <b>Branca</b> determina el color de la persona i del traç que la connecta amb els seus ascendents. Un fill pot continuar la branca del pare, de la mare o iniciar-ne una altra. En editar una persona pots aplicar la branca també a la descendència.</p>'+
 '<h3>5. Revisa les fitxes</h3><p>Prem qualsevol cercle per a veure o editar la fitxa. A <b>Familiars vinculats</b> pots comprovar els parentius, afegir un vincle existent, desvincular o crear un nou familiar. El signe <b>?</b> marca les dades pendents de revisió i el cercle amb anelles identifica un casament.</p>'+
-'<h3>Navegació i còpies</h3><p>Les pestanyes <b>Pachés-Juan</b>, <b>Talens · Enguix</b> i <b>Talens Pachés</b> comparteixen les persones coincidents. Si canvies una fitxa o un vincle en una d’elles, el canvi es propaga a les altres; cada pestanya conserva la seua pròpia posició gràfica.</p><p>Arrossega el fons per moure la vista, usa la roda o dos dits per apropar-la i prem <b>/</b> per buscar. <b>Els iaios</b> centra la parella principal i <b>Línia directa</b> limita la vista als seus avantpassats i descendents. En <b>Colors</b> pots canviar noms i colors. En <b>Fitxer</b> pots descarregar una còpia JSON o l’HTML complet.</p>'+
+'<h3>Navegació i còpies</h3><p>Les pestanyes <b>Pachés-Juan</b>, <b>Talens · Enguix</b> i <b>Talens Pachés</b> comparteixen les persones coincidents. <b>Pachés-Juan</b> és la font prioritària per a les dades i els parentius que coincideixen. Si canvies una fitxa o un vincle, el canvi es propaga a les altres pestanyes; cada una conserva la seua pròpia posició gràfica.</p><p>Arrossega el fons per moure la vista, usa la roda o dos dits per apropar-la i prem <b>/</b> per buscar. <b>Els iaios</b> centra la parella principal i <b>Línia directa</b> limita la vista als seus avantpassats i descendents. En <b>Colors</b> pots canviar noms i colors. En <b>Fitxer</b> pots descarregar una còpia JSON o l’HTML complet.</p>'+
 '<p>Quan Google Sheets estiga connectat, els canvis es guardaran al full compartit i es sincronitzaran amb la resta de persones. Si falla la connexió, la còpia local es conserva per poder descarregar-la.</p>',
 'Entés','');
 
