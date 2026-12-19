@@ -495,6 +495,16 @@ let key=syncLinkKey(localA,localB),index=engTree.links.findIndex(candidate=>sync
 if(index>=0)engTree.links[index]=[localA,localB,link[2]];
 else engTree.links.push([localA,localB,link[2]])
 }
+for(let syncId of descendantIds){
+let canonical=source.people.find(p=>p.syncId===syncId),keep=descendantBySync.get(syncId);
+if(!canonical||!keep)continue;
+let duplicates=engTree.people.filter(p=>p.id!==keep.id&&p.n===canonical.n&&p.s===canonical.s&&p.b===canonical.b&&p.d===canonical.d);
+for(let duplicate of duplicates){
+engTree.links=engTree.links.map(link=>link.map((id,index)=>index<2&&id===duplicate.id?keep.id:id));
+engTree.people=engTree.people.filter(p=>p.id!==duplicate.id)
+}
+engTree.links=engTree.links.filter((link,index,all)=>link[0]!==link[1]&&all.findIndex(other=>syncLinkKey(...other.slice(0,2))===syncLinkKey(...link.slice(0,2)))===index)
+}
 return o}
 function targetBranch(source,target,c){
 let label=source.labels[c],idx=target.labels.indexOf(label);
