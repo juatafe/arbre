@@ -460,7 +460,7 @@ function applyCloudBook(data){
 let next=updateTreeTitles(validateBook(copy(data.book)));
 try{if(cloudFingerprint()!==JSON.stringify(next))localStorage.setItem(key+':abans-del-full',JSON.stringify(book))}catch{}
 book=next;cloudRevision=Number(data.revision)||0;cloudSavedFingerprint=cloudFingerprint();cloudReady=true;cloudPending=false;
-direct=false;initSlots();refresh();fit()}
+direct=false;initSlots();refresh();fit();setSaveStatus('Guardat al full compartit')}
 async function showCloudConflict(data){
 if(cloudConflictShown)return;
 cloudConflictShown=true;setSaveStatus('Conflicte de canvis: còpia local conservada',true);
